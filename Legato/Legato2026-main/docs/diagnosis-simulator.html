@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Legato — 상속 준비 진단 (팀 리뷰용)</title>
+<style>
+  :root {
+    --navy: #0B1F3A;
+    --navy-light: #1F3A5F;
+    --gold: #C9A227;
+    --gold-light: #E0C158;
+    --bg: #F7F7F5;
+    --gray: #6B7280;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--navy);
+    display: flex;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    background: #fff;
+    border: 1px solid rgba(31,58,95,0.15);
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    padding: 24px;
+    max-width: 480px;
+    width: 100%;
+  }
+  h1 { font-size: 1.5rem; margin: 0 0 8px; }
+  p.lead { color: var(--gray); margin: 0 0 16px; }
+  .progress { font-size: 0.85rem; color: var(--gray); margin-bottom: 8px; }
+  .question { font-size: 1.1rem; font-weight: 600; margin: 8px 0 20px; }
+  .option {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 12px 16px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(11,31,58,0.2);
+    border-radius: 8px;
+    background: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .option:hover { background: var(--navy); color: #fff; }
+  button.primary {
+    background: var(--navy);
+    color: var(--gold);
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: var(--gold);
+    color: var(--navy);
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .score { font-size: 3rem; font-weight: 700; color: var(--gold); margin: 4px 0; }
+  .cat-row { margin-bottom: 12px; }
+  .cat-label { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
+  .bar-bg { background: #e5e7eb; border-radius: 999px; height: 8px; overflow: hidden; }
+  .bar-fill { background: var(--navy); height: 8px; border-radius: 999px; }
+  .weak-box { background: rgba(201,162,39,0.1); border-radius: 8px; padding: 16px; margin-top: 16px; }
+  .weak-box p:first-child { font-weight: 600; margin: 0 0 4px; }
+  .weak-box p:last-child { margin: 0; font-size: 0.9rem; color: #374151; }
+  .footer-note {
+    margin-top: 20px;
+    font-size: 0.8rem;
+    color: var(--gray);
+    border-top: 1px solid #eee;
+    padding-top: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="card" id="app"></div>
+
+<script>
+// Mirrors src/lib/diagnosis.ts — keep in sync if questions/scoring change there.
+const ANSWER_OPTIONS = [
+  { label: "아니오", value: 0 },
+  { label: "일부", value: 1 },
+  { label: "예", value: 2 },
+];
+
+const QUESTIONS = [
+  { id: "q1", category: "유언 준비", text: "법적으로 유효한 유언장을 작성해 두셨나요?" },
+  { id: "q2", category: "유언 준비", text: "유언 내용을 가족과 공유하거나 공증을 받으셨나요?" },
+  { id: "q3", category: "자산 파악", text: "본인(또는 부모님)의 부동산·금융자산·자동차·연금 등 보유 자산 목록을 한곳에 정리해 두셨나요?" },
+  { id: "q4", category: "자산 파악", text: "보유 자산의 대략적인 총액을 알고 계신가요?" },
+  { id: "q5", category: "디지털 자산", text: "암호화폐·클라우드·구독 계정 등 디지털 자산 목록을 정리해 두셨나요?" },
+  { id: "q6", category: "디지털 자산", text: "본인 사망 시 가족이 디지털 계정에 접근할 방법이 있나요?" },
+  { id: "q7", category: "세금·유류분", text: "현재 자산 기준으로 예상 상속세를 계산해 본 적이 있나요?" },
+  { id: "q8", category: "세금·유류분", text: "유류분(법정상속인의 최소 지분) 개념과 분쟁 가능성을 알고 계신가요?" },
+  { id: "q9", category: "가족 소통", text: "상속·자산에 대해 가족과 구체적으로 대화해 본 적이 있나요?" },
+  { id: "q10", category: "가족 소통", text: "상속 계획에 대해 전문가(세무사·변호사 등)와 상담해 본 적이 있나요?" },
+];
+
+const MAX_PER_QUESTION = 2;
+
+function scoreDiagnosis(answers) {
+  const categories = [...new Set(QUESTIONS.map((q) => q.category))];
+  const categoryScores = categories.map((category) => {
+    const qs = QUESTIONS.filter((q) => q.category === category);
+    const sum = qs.reduce((acc, q) => acc + (answers[q.id] ?? 0), 0);
+    const max = qs.length * MAX_PER_QUESTION;
+    return { category, score: Math.round((sum / max) * 100) };
+  });
+  const totalSum = QUESTIONS.reduce((acc, q) => acc + (answers[q.id] ?? 0), 0);
+  const totalMax = QUESTIONS.length * MAX_PER_QUESTION;
+  const totalScore = Math.round((totalSum / totalMax) * 100);
+  const minScore = Math.min(...categoryScores.map((c) => c.score));
+  const weakestCategories = categoryScores.filter((c) => c.score === minScore).map((c) => c.category);
+  return { totalScore, categoryScores, weakestCategories };
+}
+
+let state = { started: false, step: 0, answers: {} };
+
+function render() {
+  const app = document.getElementById("app");
+
+  if (!state.started) {
+    app.innerHTML = `
+      <h1>환영합니다</h1>
+      <p class="lead">10가지 질문으로 나의 "상속 준비 점수"를 확인해보세요.</p>
+      <button class="primary" id="start">진단 시작하기</button>
+      <div class="footer-note">팀 리뷰용 정적 페이지 — docs/DIAGNOSIS_QUESTIONS_REVIEW.md 참고</div>
+    `;
+    document.getElementById("start").onclick = () => {
+      state.started = true;
+      render();
+    };
+    return;
+  }
+
+  if (state.step >= QUESTIONS.length) {
+    const result = scoreDiagnosis(state.answers);
+    app.innerHTML = `
+      <h1>상속 준비 점수</h1>
+      <div class="score">${result.totalScore}점</div>
+      <p class="lead" style="margin-top:-8px">100점 만점</p>
+      <div>
+        ${result.categoryScores.map((c) => `
+          <div class="cat-row">
+            <div class="cat-label"><span>${c.category}</span><span>${c.score}점</span></div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${c.score}%"></div></div>
+          </div>
+        `).join("")}
+      </div>
+      <div class="weak-box">
+        <p>취약 항목</p>
+        <p>${result.weakestCategories.join(", ")} 영역부터 준비를 시작해보세요.</p>
+      </div>
+      <div style="margin-top:16px">
+        <button class="secondary" id="restart">다시 진단하기</button>
+      </div>
+    `;
+    document.getElementById("restart").onclick = () => {
+      state = { started: false, step: 0, answers: {} };
+      render();
+    };
+    return;
+  }
+
+  const q = QUESTIONS[state.step];
+  app.innerHTML = `
+    <div class="progress">${state.step + 1} / ${QUESTIONS.length}</div>
+    <div class="question">${q.text}</div>
+    <div id="options"></div>
+  `;
+  const optionsEl = document.getElementById("options");
+  ANSWER_OPTIONS.forEach((opt) => {
+    const btn = document.createElement("button");
+    btn.className = "option";
+    btn.textContent = opt.label;
+    btn.onclick = () => {
+      state.answers[q.id] = opt.value;
+      state.step += 1;
+      render();
+    };
+    optionsEl.appendChild(btn);
+  });
+}
+
+render();
+</script>
+</body>
+</html>

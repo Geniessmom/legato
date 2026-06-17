@@ -1,0 +1,41 @@
+// Legato 2026 — MVP prototype schema
+// Single Submission record accumulates data as a user moves through the funnel:
+// 진단 -> 가족/자산 입력 -> 상속세 시뮬레이터 -> 유류분 계산기 -> AI 유언장 초안 -> 결제
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Submission {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Step 1: 상속 준비 진단 (10문항)
+  diagnosisAnswers String? // JSON: { q1: 0|1|2, ... }
+  diagnosisScore   Int?    // 0-100 총점
+  diagnosisWeakest String? // JSON: string[] 취약 카테고리
+
+  // Step 2: 가족·자산 입력
+  familyMembers String? // JSON: { name, relation }[]
+  assets        String? // JSON: { category, name, value }[]
+
+  // Step 3: 상속세 시뮬레이터 결과
+  totalAssetValue   Int?
+  estimatedTax      Int?
+
+  // Step 4: 유류분 계산기 결과
+  heirshipRisk String? // JSON: { heir, legalShare, forcedShare, allocated, shortfall }[]
+
+  // Step 5: AI 유언장 초안
+  willDraft String? // 생성된 초안 텍스트
+
+  // Step 6: 결제
+  paymentStatus String  @default("pending") // pending | paid
+  paidAt        DateTime?
+}
